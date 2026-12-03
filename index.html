@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bola de nieve musical</title>
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;color:#fff;overflow:hidden;font-family:"Quicksand",system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);width:min(680px,94vw);max-height:80vh;overflow:auto;padding:12px;border-radius:16px;background:#141414;border:1px solid #2a2a2a;transition:opacity .3s}
+#ui.hide{opacity:0;pointer-events:none}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
+.label{font-size:13px;color:#9a9a9a;width:100%}
+button{min-height:44px;min-width:44px;padding:0 14px;border-radius:10px;border:1px solid #3a3a3a;background:#232323;color:#fff;font:600 15px "Quicksand",system-ui,sans-serif}
+button.on{background:#F4C0D1;color:#4B1528;border-color:#F4C0D1}
+button.main{background:#1DB954;border-color:#1DB954;color:#04210f}
+button:focus-visible,input:focus-visible{outline:2px solid #F4C0D1;outline-offset:2px}
+input{flex:1 1 220px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid #3a3a3a;background:#0d0d0d;color:#fff;font:16px "Quicksand",system-ui,sans-serif}
+#status{font-size:14px;color:#cfcfcf}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+#hint{position:fixed;top:10px;left:0;right:0;text-align:center;font-size:13px;color:#777;transition:opacity .3s;pointer-events:none}
+#hint.hide{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hint">Toca la pantalla para mostrar u ocultar los controles</div>
+<div id="ui">
+  <div id="status">Sin conectar a Spotify. Modo demo activo.</div>
+  <div class="row">
+    <button id="connect" class="main">Conectar Spotify</button>
+    <button id="disconnect">Desconectar</button>
+  </div>
+  <div class="row"><span class="label">Escena (Auto = la decide Spotify)</span>
+    <button data-scene="auto">Auto</button>
+    <button data-scene="asleep">Dormida</button>
+    <button data-scene="city">Polo Norte</button>
+    <button data-scene="burrito">Burrito</button>
+    <button data-scene="fireworks">Fuegos</button>
+    <button data-scene="sleigh">Trineo</button>
+  </div>
+  <div class="row"><span class="label">Ajustes del reflejo</span>
+    <button id="flipV">Voltear ↕</button>
+    <button id="flipH">Voltear ↔</button>
+    <button id="smaller" aria-label="Más pequeño">A−</button>
+    <button id="bigger" aria-label="Más grande">A+</button>
+    <button id="up" aria-label="Subir">↑</button>
+    <button id="down" aria-label="Bajar">↓</button>
+    <button id="left" aria-label="Izquierda">←</button>
+    <button id="right" aria-label="Derecha">→</button>
+  </div>
+  <details>
+    <summary>Configuración de Spotify</summary>
+    <div class="row"><span class="label">Client ID de tu app en developer.spotify.com</span><input id="clientId" autocomplete="off" spellcheck="false"></div>
+    <div class="row"><span class="label">Link o ID de tu playlist navideña (opcional)</span><input id="playlist" autocomplete="off" spellcheck="false"></div>
+    <div class="row"><span class="label" id="redirectInfo"></span></div>
+    <div class="row"><button id="save">Guardar</button></div>
+  </details>
+  <div class="row">
+    <button id="full">Pantalla completa</button>
+    <button id="hideUi">Ocultar controles</button>
+  </div>
+</div>
+
+<script>
+{
+/* ====== Canciones y escenas: edita aquí ====== */
+const SONG_SCENES = [
+  { match: ["burrito sabanero", "mi burrito"], scene: "burrito" },
+  { match: ["feliz navidad"], scene: "fireworks" },
+  { match: ["jingle bell"], scene: "sleigh" },
+];
+const TRACK_ID_SCENES = { /* "idDeSpotify": "burrito" */ };
+const CHRISTMAS_WORDS = ["navidad","christmas","xmas","santa","jingle","noche de paz","silent night","villancico","nieve","snow","peces en el rio","tamborilero","drummer","rudolph","sleigh","campana","aguinaldo","nochebuena","holly","mistletoe","noel","reno","burrito","feliz ano","vispera"];
+
+/* ====== Utilidades ====== */
+const $ = id => document.getElementById(id);
+const ls = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+const norm = s => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const REDIRECT = location.origin + location.pathname;
+if (!ls.get("clientId", "")) ls.set("clientId", "9080be22c4ca4163b13c43d70786fa86");
+$("redirectInfo").textContent = "Redirect URI para tu app de Spotify: " + REDIRECT;
+
+/* ====== Estado ====== */
+const view = Object.assign({ fv: 1, fh: 1, scale: 1, x: 0, y: 0 }, ls.get("globeView", {}));
+let manualScene = "auto", autoScene = "asleep", track = null, christmasIds = new Set();
+let scene = "asleep", sceneChangedAt = performance.now();
+$("clientId").value = ls.get("clientId", "");
+$("playlist").value = ls.get("playlist", "");
+
+const setStatus = t => { $("status").textContent = t; };
+const markSceneButtons = () => document.querySelectorAll("[data-scene]").forEach(b => b.classList.toggle("on", b.dataset.scene === manualScene));
+markSceneButtons();
+
+/* ====== Spotify: login PKCE ====== */
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const randomString = n => { const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"; const a = crypto.getRandomValues(new Uint8Array(n)); return Array.from(a, x => chars[x % chars.length]).join(""); };
+
+async function login() {
+  const clientId = ls.get("clientId", "");
+  if (!clientId) { setStatus("Primero pega tu Client ID en Configuración y toca Guardar."); return; }
+  const verifier = randomString(64);
+  ls.set("verifier", verifier);
+  const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  const p = new URLSearchParams({ client_id: clientId, response_type: "code", redirect_uri: REDIRECT, scope: "user-read-currently-playing playlist-read-private", code_challenge_method: "S256", code_challenge: challenge });
+  location.href = "https://accounts.spotify.com/authorize?" + p;
+}
+
+async function tokenRequest(body) {
+  const res = await fetch("https://accounts.spotify.com/api/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
+  if (!res.ok) throw new Error("token " + res.status);
+  const j = await res.json();
+  const tok = { access: j.access_token, refresh: j.refresh_token || ls.get("tok", {}).refresh, exp: Date.now() + (j.expires_in - 60) * 1000 };
+  ls.set("tok", tok);
+  return tok;
+}
+
+async function handleRedirect() {
+  const q = new URLSearchParams(location.search);
+  if (q.get("error")) { setStatus("Spotify no dio permiso: " + q.get("error")); history.replaceState(null, "", REDIRECT); return; }
+  const code = q.get("code");
+  if (!code) return;
+  history.replaceState(null, "", REDIRECT);
+  try {
+    await tokenRequest({ grant_type: "authorization_code", code, redirect_uri: REDIRECT, client_id: ls.get("clientId", ""), code_verifier: ls.get("verifier", "") });
+    setStatus("¡Conectada a Spotify! Pon un villancico.");
+  } catch (e) { setStatus("No se pudo conectar. Revisa el Client ID y la Redirect URI."); }
+}
+
+async function getToken() {
+  const tok = ls.get("tok", null);
+  if (!tok) return null;
+  if (Date.now() < tok.exp) return tok.access;
+  try { return (await tokenRequest({ grant_type: "refresh_token", refresh_token: tok.refresh, client_id: ls.get("clientId", "") })).access; }
+  catch (e) { ls.del("tok"); setStatus("La sesión expiró. Conecta Spotify de nuevo."); return null; }
+}
+
+async function loadPlaylist() {
+  const raw = ls.get("playlist", "");
+  const m = raw.match(/playlist\/([A-Za-z0-9]+)/);
+  const id = m ? m[1] : raw.trim();
+  if (!id) return;
+  const token = await getToken();
+  if (!token) return;
+  const ids = new Set();
+  let url = "https://api.spotify.com/v1/playlists/" + encodeURIComponent(id) + "/tracks?limit=100&fields=next,items(track(id))";
+  try {
+    while (url) {
+      const res = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+      if (!res.ok) throw new Error(res.status);
+      const j = await res.json();
+      (j.items || []).forEach(it => it.track && it.track.id && ids.add(it.track.id));
+      url = j.next;
+    }
+    christmasIds = ids;
+  } catch (e) { setStatus("No pude leer la playlist. Revisa el link (debe ser tuya o pública)."); }
+}
+
+function sceneFor(t) {
+  if (!t) return "asleep";
+  if (TRACK_ID_SCENES[t.id]) return TRACK_ID_SCENES[t.id];
+  const n = norm(t.name);
+  for (const rule of SONG_SCENES) if (rule.match.some(m => n.includes(m))) return rule.scene;
+  if (christmasIds.has(t.id) || CHRISTMAS_WORDS.some(w => n.includes(w))) return "city";
+  return "asleep";
+}
+
+let backoffUntil = 0;
+async function poll() {
+  if (Date.now() < backoffUntil) return;
+  const token = await getToken();
+  if (!token) return;
+  try {
+    const res = await fetch("https://api.spotify.com/v1/me/player/currently-playing", { headers: { Authorization: "Bearer " + token } });
+    if (res.status === 204) { track = null; }
+    else if (res.status === 401) { const t = ls.get("tok", {}); t.exp = 0; ls.set("tok", t); return; }
+    else if (res.status === 429) { backoffUntil = Date.now() + 15000; return; }
+    else if (res.ok) {
+      const j = await res.json();
+      track = (j && j.is_playing && j.item) ? { id: j.item.id, name: j.item.name, artist: (j.item.artists || []).map(a => a.name).join(", ") } : null;
+    }
+    autoScene = sceneFor(track);
+    setStatus(track ? "Sonando: " + track.name + " · " + track.artist : "Spotify conectado. No está sonando nada.");
+  } catch (e) { setStatus("Sin conexión con Spotify. Reintentando…"); }
+}
+
+/* ====== Controles ====== */
+const ui = $("ui"), hint = $("hint");
+const saveView = () => ls.set("globeView", view);
+const bind = (id, fn) => $(id).addEventListener("click", e => { e.stopPropagation(); fn(); });
+bind("connect", login);
+bind("disconnect", () => { ls.del("tok"); track = null; autoScene = "asleep"; setStatus("Desconectada. Modo demo activo."); });
+bind("save", () => { ls.set("clientId", $("clientId").value.trim()); ls.set("playlist", $("playlist").value.trim()); setStatus("Guardado."); loadPlaylist(); });
+bind("flipV", () => { view.fv *= -1; saveView(); });
+bind("flipH", () => { view.fh *= -1; saveView(); });
+bind("smaller", () => { view.scale = Math.max(0.3, +(view.scale - 0.1).toFixed(2)); saveView(); });
+bind("bigger", () => { view.scale = Math.min(3, +(view.scale + 0.1).toFixed(2)); saveView(); });
+bind("up", () => { view.y -= 20; saveView(); });
+bind("down", () => { view.y += 20; saveView(); });
+bind("left", () => { view.x -= 20; saveView(); });
+bind("right", () => { view.x += 20; saveView(); });
+bind("full", () => { try { const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); p && p.catch(() => {}); } catch (e) {} });
+bind("hideUi", () => { ui.classList.add("hide"); hint.classList.add("hide"); });
+document.querySelectorAll("[data-scene]").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); manualScene = b.dataset.scene; markSceneButtons(); }));
+ui.addEventListener("click", e => e.stopPropagation());
+document.body.addEventListener("click", () => { const h = ui.classList.toggle("hide"); hint.classList.toggle("hide", h); });
+
+let lock = null;
+const wake = async () => { try { lock = await navigator.wakeLock.request("screen"); } catch (e) {} };
+wake();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); });
+
+/* ====== Dibujo: Polo Norte (coordenadas virtuales: -500..500) ====== */
+const cv = $("c"), ctx = cv.getContext("2d");
+let W = 0, H = 0, dpr = 1, K = 1;
+const resize = () => { dpr = window.devicePixelRatio || 1; W = cv.width = innerWidth * dpr; H = cv.height = innerHeight * dpr; };
+resize(); addEventListener("resize", resize);
+
+const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+const surfaceY = x => 215 + 110 * (x / 470) ** 2;
+const glow = (color, blur) => { ctx.shadowColor = color; ctx.shadowBlur = blur * K; };
+const noGlow = () => { ctx.shadowBlur = 0; ctx.shadowColor = "transparent"; };
+const BULBS = ["#ff4d4d", "#4dff88", "#ffd24d", "#4dc3ff", "#ff7ad9"];
+
+const flakes = Array.from({ length: 220 }, () => { const z = Math.random() * 0.7 + 0.3; return { x: Math.random() * 1000 - 500, y: Math.random() * 830 - 500, z, r: 1 + z * 3.4, v: 22 + z * 58, d: Math.random() * 6.28 }; });
+const stars = Array.from({ length: 46 }, (_, i) => ({ x: hash(i + 1) * 960 - 480, y: -480 + hash(i + 50) * 330, r: 0.8 + hash(i + 99) * 1.6, p: hash(i + 7) * 6.28 }));
+const glints = Array.from({ length: 34 }, (_, i) => { const x = hash(i + 300) * 840 - 420; return { x, y: surfaceY(x) + 6 + hash(i + 400) * 60, p: hash(i + 500) * 6.28 }; });
+let bursts = [], lastBurst = 0, sparkles = [];
+
+function daysToChristmas() {
+  const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let target = new Date(now.getFullYear(), 11, 25);
+  if (today > target) target = new Date(now.getFullYear() + 1, 11, 25);
+  return Math.round((target - today) / 86400000);
+}
+
+function starShape(cx, cy, R, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? r : R; ctx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad); }
+  ctx.closePath();
+}
+
+function drawSky(t, lit) {
+  for (const s of stars) {
+    const a = (lit ? 0.55 : 0.35) + 0.45 * Math.sin(t / 900 + s.p);
+    ctx.fillStyle = `rgba(255,255,255,${Math.max(0, a)})`;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.28); ctx.fill();
+  }
+  if (lit) {
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    [["rgba(70,255,170,", -320, 0, 150], ["rgba(170,110,255,", -270, 2.1, 110]].forEach(([c, base, ph, th]) => {
+      const g = ctx.createLinearGradient(0, base - th, 0, base + th);
+      g.addColorStop(0, c + "0)"); g.addColorStop(0.5, c + "0.42)"); g.addColorStop(1, c + "0)");
+      ctx.fillStyle = g; ctx.beginPath();
+      const mid = x => base + Math.sin(x * 0.007 + t / 2600 + ph) * 38 + Math.sin(x * 0.019 + t / 1700) * 10;
+      const half = x => th * 0.9 * Math.max(0, 1 - (x / 470) ** 2);
+      for (let x = -470; x <= 470; x += 10) ctx.lineTo(x, mid(x) - half(x));
+      for (let x = 470; x >= -470; x -= 10) ctx.lineTo(x, mid(x) + half(x) * 0.6);
+      ctx.closePath(); ctx.fill();
+    });
+    ctx.restore();
+  } else {
+    ctx.fillStyle = "rgba(225,230,245,.55)"; ctx.beginPath(); ctx.arc(340, -390, 34, 0, 6.28); ctx.fill();
+    ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(354, -400, 30, 0, 6.28); ctx.fill();
+  }
+}
+
+function drawMound(lit) {
+  const g = ctx.createLinearGradient(0, 210, 0, 335);
+  g.addColorStop(0, lit ? "#f7faff" : "#7d879b"); g.addColorStop(1, lit ? "#aebcd3" : "#3b4354");
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.moveTo(-480, 335);
+  for (let x = -480; x <= 480; x += 10) ctx.lineTo(x, surfaceY(x) + Math.sin(x * 0.05) * 2);
+  ctx.lineTo(480, 335); ctx.quadraticCurveTo(0, 352, -480, 335); ctx.fill();
+}
+
+function drawTree(x, h, lit, lights, t, seed) {
+  const base = surfaceY(x) + 4;
+  ctx.fillStyle = lit ? "#4a2e1c" : "#2a1c12"; ctx.fillRect(x - 9, base - 18, 18, 20);
+  for (let i = 0; i < 3; i++) {
+    const w = h * 0.62 * (0.55 + 0.22 * i), yT = base - h + i * h * 0.24, yB = yT + h * 0.42;
+    const g = ctx.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
+    g.addColorStop(0, lit ? "#2c7a4b" : "#163524"); g.addColorStop(1, lit ? "#0f3d26" : "#0b1f15");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, yT); ctx.lineTo(x - w / 2, yB); ctx.lineTo(x + w / 2, yB); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = lit ? "#f4f8ff" : "#8d96a8";
+    ctx.beginPath(); ctx.moveTo(x, yT); ctx.lineTo(x - w * 0.2, yT + h * 0.12); ctx.quadraticCurveTo(x, yT + h * 0.1, x + w * 0.2, yT + h * 0.12); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = lit ? "#f4f8ff" : "#8d96a8"; ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x - w / 2 + 3, yB - 2); ctx.quadraticCurveTo(x, yB + 6, x + w / 2 - 3, yB - 2); ctx.stroke();
+  }
+  if (lights && lit) {
+    for (let i = 0; i < 16; i++) {
+      const u = (i + 0.5) / 16, yy = base - h * 0.9 + u * h * 0.8, half = h * 0.62 * (0.2 + u * 0.55) / 2, xx = x + Math.sin(i * 2.4) * half * 0.8;
+      const on = 0.55 + 0.45 * Math.sin(t / 300 + i * 1.3 + seed);
+      glow(BULBS[i % 5], 14); ctx.globalAlpha = on; ctx.fillStyle = BULBS[i % 5];
+      ctx.beginPath(); ctx.arc(xx, yy, 3.6, 0, 6.28); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (lights) {
+    glow(lit ? "#ffd24d" : "transparent", 26); ctx.fillStyle = lit ? "#ffe07a" : "#5b5440";
+    starShape(x, base - h - 6, 15, 6.5); ctx.fill();
+  }
+  noGlow();
+}
+
+function drawWorkshop(t, lit) {
+  const L = -120, R = 120, top = 108, bot = 230;
+  const wood = ctx.createLinearGradient(0, top, 0, bot);
+  wood.addColorStop(0, lit ? "#8a5532" : "#3e2a1c"); wood.addColorStop(1, lit ? "#5c351f" : "#2a1c12");
+  ctx.fillStyle = wood; ctx.fillRect(L, top, R - L, bot - top);
+  ctx.strokeStyle = lit ? "rgba(40,20,10,.45)" : "rgba(0,0,0,.4)"; ctx.lineWidth = 2;
+  for (let y = top + 14; y < bot; y += 14) { ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke(); }
+  ctx.fillStyle = lit ? "#8e2b2b" : "#3a1616"; ctx.fillRect(58, 38, 32, 60);
+  ctx.fillStyle = lit ? "#f4f8ff" : "#8d96a8"; ctx.beginPath(); ctx.roundRect(53, 30, 42, 13, 6); ctx.fill();
+  ctx.fillStyle = lit ? "#7b1e1e" : "#2e1010";
+  ctx.beginPath(); ctx.moveTo(-152, 124); ctx.lineTo(0, 28); ctx.lineTo(152, 124); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = lit ? "#f7faff" : "#8d96a8"; ctx.lineWidth = 20; ctx.lineJoin = "round"; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(-156, 122); ctx.lineTo(0, 24); ctx.lineTo(156, 122); ctx.stroke();
+  ctx.fillStyle = lit ? "#f7faff" : "#8d96a8";
+  for (let i = 0; i < 9; i++) { const dx = -140 + i * 35, s = Math.abs(dx) / 156; ctx.beginPath(); ctx.ellipse(dx, 122 - (1 - s) * 96 + 12, 6, 7 + hash(i) * 5, 0, 0, 6.28); ctx.fill(); }
+  [[-98, 132], [48, 132]].forEach(([wx, wy]) => {
+    if (lit) { const g = ctx.createLinearGradient(0, wy, 0, wy + 46); g.addColorStop(0, "#fff1c4"); g.addColorStop(1, "#ffb347"); glow("#ffb347", 34); ctx.fillStyle = g; }
+    else ctx.fillStyle = "#11141d";
+    ctx.fillRect(wx, wy, 50, 46); noGlow();
+    ctx.strokeStyle = lit ? "#5a321c" : "#22170f"; ctx.lineWidth = 4; ctx.strokeRect(wx, wy, 50, 46);
+    ctx.beginPath(); ctx.moveTo(wx + 25, wy); ctx.lineTo(wx + 25, wy + 46); ctx.moveTo(wx, wy + 23); ctx.lineTo(wx + 50, wy + 23); ctx.stroke();
+    ctx.fillStyle = lit ? "#f7faff" : "#8d96a8"; ctx.beginPath(); ctx.roundRect(wx - 5, wy + 44, 60, 8, 4); ctx.fill();
+  });
+  if (lit) { glow("#ffb347", 30); ctx.fillStyle = "#ffcf7a"; } else ctx.fillStyle = "#11141d";
+  ctx.beginPath(); ctx.moveTo(-24, bot); ctx.lineTo(-24, 184); ctx.arc(0, 184, 24, Math.PI, 0); ctx.lineTo(24, bot); ctx.closePath(); ctx.fill(); noGlow();
+  ctx.strokeStyle = lit ? "#2c7a4b" : "#163524"; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 180, 11, 0, 6.28); ctx.stroke();
+  ctx.fillStyle = lit ? "#e53935" : "#4a1a1a"; ctx.beginPath(); ctx.arc(0, 190, 3.5, 0, 6.28); ctx.fill();
+  const n = 19;
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1), px = -150 + u * 300, py = u < 0.5 ? 126 - u * 2 * 96 : 30 + (u - 0.5) * 2 * 96;
+    const c = BULBS[i % 5];
+    if (lit) { const on = 0.5 + 0.5 * Math.sin(t / 260 + i * 0.9); ctx.globalAlpha = 0.35 + on * 0.65; glow(c, 16); ctx.fillStyle = c; }
+    else ctx.fillStyle = "#2a2d36";
+    ctx.beginPath(); ctx.arc(px, py + 12, 4.2, 0, 6.28); ctx.fill();
+  }
+  ctx.globalAlpha = 1; noGlow();
+  if (lit) {
+    for (let i = 0; i < 6; i++) {
+      const p = ((t / 3200) + i / 6) % 1;
+      ctx.fillStyle = `rgba(205,215,235,${(1 - p) * 0.22})`;
+      ctx.beginPath(); ctx.arc(74 + Math.sin(p * 7 + i) * 10, 26 - p * 130, 8 + p * 20, 0, 6.28); ctx.fill();
+    }
+  } else {
+    ctx.font = "700 30px Quicksand, sans-serif"; ctx.textAlign = "center";
+    for (let i = 0; i < 3; i++) { const p = ((t / 2600) + i / 3) % 1; ctx.fillStyle = `rgba(244,192,209,${1 - p})`; ctx.fillText("z", 80 + p * 40, 20 - p * 110); }
+  }
+}
+
+function drawPole(lit) {
+  const x = 215, base = surfaceY(x) + 2, topY = 92;
+  ctx.save(); ctx.beginPath(); ctx.rect(x - 6, topY, 12, base - topY); ctx.clip();
+  ctx.fillStyle = lit ? "#ffffff" : "#8d96a8"; ctx.fillRect(x - 6, topY, 12, base - topY);
+  ctx.fillStyle = lit ? "#e53935" : "#4a1a1a";
+  for (let y = topY - 20; y < base; y += 18) { ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x + 6, y - 8); ctx.lineTo(x + 6, y); ctx.lineTo(x - 6, y + 8); ctx.closePath(); ctx.fill(); }
+  ctx.restore();
+  if (lit) glow("#ffd24d", 18); ctx.fillStyle = lit ? "#ffd24d" : "#5b5440";
+  ctx.beginPath(); ctx.arc(x, topY - 6, 9, 0, 6.28); ctx.fill(); noGlow();
+  ctx.fillStyle = lit ? "#7a4a2a" : "#3e2a1c"; ctx.beginPath(); ctx.roundRect(x - 58, 112, 116, 34, 6); ctx.fill();
+  ctx.fillStyle = lit ? "#f7faff" : "#8d96a8"; ctx.beginPath(); ctx.roundRect(x - 60, 107, 120, 9, 4); ctx.fill();
+  ctx.fillStyle = lit ? "#fff4d6" : "#8d8a80"; ctx.font = "700 17px Quicksand, sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("POLO NORTE", x, 136);
+}
+
+function drawSnowman(lit) {
+  const x = -195, base = surfaceY(x) + 4;
+  const body = lit ? "#f7faff" : "#8d96a8";
+  [[base - 28, 30], [base - 70, 22], [base - 102, 15]].forEach(([y, r]) => {
+    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.2, x, y, r);
+    g.addColorStop(0, body); g.addColorStop(1, lit ? "#c9d5e8" : "#5d6577");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
+  });
+  ctx.fillStyle = "#1a1a1a";
+  [[-5, -106], [5, -106], [0, -70], [0, -58]].forEach(([dx, dy]) => { ctx.beginPath(); ctx.arc(x + dx, base + dy, 2.4, 0, 6.28); ctx.fill(); });
+  ctx.fillStyle = lit ? "#ff8a2a" : "#6b4a2a"; ctx.beginPath(); ctx.moveTo(x, base - 102); ctx.lineTo(x + 18, base - 99); ctx.lineTo(x, base - 98); ctx.fill();
+  ctx.fillStyle = lit ? "#e53935" : "#4a1a1a"; ctx.fillRect(x - 17, base - 89, 34, 7); ctx.fillRect(x + 6, base - 86, 7, 20);
+  ctx.fillStyle = "#151515"; ctx.fillRect(x - 15, base - 120, 30, 4); ctx.fillRect(x - 10, base - 140, 20, 21);
+  ctx.strokeStyle = lit ? "#5a3a24" : "#2a1c12"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x - 20, base - 72); ctx.lineTo(x - 44, base - 88); ctx.moveTo(x + 20, base - 72); ctx.lineTo(x + 42, base - 90); ctx.stroke();
+}
+
+function drawSnow(dt, frozen, front) {
+  for (const f of flakes) {
+    if ((f.z > 0.65) !== front) continue;
+    if (!frozen && !reduced) { f.y += f.v * dt; f.d += dt * (0.6 + f.z); f.x += Math.sin(f.d) * 10 * f.z * dt; const floor = front ? 335 : surfaceY(f.x); if (f.y > floor) { f.y = -500; f.x = Math.random() * 1000 - 500; } }
+    ctx.fillStyle = `rgba(255,255,255,${frozen ? 0.18 : 0.35 + f.z * 0.65})`;
+    ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.28); ctx.fill();
+  }
+}
+
+function drawGlints(t, lit) {
+  if (!lit) return;
+  for (const g of glints) {
+    const a = Math.max(0, Math.sin(t / 500 + g.p)) ** 10;
+    if (a < 0.05) continue;
+    ctx.fillStyle = `rgba(255,255,255,${a})`; starShape(g.x, g.y, 5 * a + 1, 1.2); ctx.fill();
+  }
+}
+
+function drawDonkey(t) {
+  const x = ((t / 1000 * 60) % 1100) - 550, bob = Math.sin(t / 150) * 3;
+  ctx.save(); ctx.translate(x, 318 + bob); ctx.scale(0.8, 0.8);
+  const sw = Math.sin(t / 150) * 10;
+  ctx.strokeStyle = "#6b5440"; ctx.lineWidth = 8; ctx.lineCap = "round";
+  [[-28, sw], [-14, -sw], [18, -sw], [32, sw]].forEach(([lx, s]) => { ctx.beginPath(); ctx.moveTo(lx, -40); ctx.lineTo(lx + s * 0.6, 0); ctx.stroke(); });
+  ctx.fillStyle = "#9c7a58";
+  ctx.beginPath(); ctx.ellipse(0, -52, 50, 26, 0, 0, 6.28); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(32, -62); ctx.lineTo(58, -98); ctx.lineTo(72, -88); ctx.lineTo(48, -48); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(72, -96, 24, 14, 0.35, 0, 6.28); ctx.fill();
+  ctx.fillStyle = "#6b5440";
+  ctx.beginPath(); ctx.ellipse(56, -124, 5, 18, -0.3, 0, 6.28); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(66, -122, 5, 18, 0.1, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = "#6b5440"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-48, -58); ctx.quadraticCurveTo(-64, -40, -58, -22); ctx.stroke();
+  ctx.fillStyle = "#c0392b"; ctx.fillRect(-26, -84, 40, 22);
+  ctx.fillStyle = "#FAC775"; ctx.fillRect(-26, -76, 40, 5);
+  ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(80, -100, 3, 0, 6.28); ctx.fill();
+  ctx.restore();
+}
+
+function drawFireworks(t, dt) {
+  if (t - lastBurst > 750) {
+    lastBurst = t;
+    const cx = Math.random() * 700 - 350, cy = -430 + Math.random() * 170, col = ["#F4C0D1", "#FAC775", "#9FE1CB", "#ffffff", "#ED93B1"][Math.floor(Math.random() * 5)];
+    for (let i = 0; i < 50; i++) { const a = i / 50 * 6.28, s = 110 + Math.random() * 110; bursts.push({ x: cx, y: cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1.6, col }); }
+  }
+  bursts = bursts.filter(p => (p.life -= dt) > 0);
+  for (const p of bursts) {
+    p.vy += 70 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.985; p.vy *= 0.985;
+    ctx.globalAlpha = Math.min(1, p.life); glow(p.col, 10); ctx.fillStyle = p.col;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 3.2, 0, 6.28); ctx.fill();
+  }
+  ctx.globalAlpha = 1; noGlow();
+}
+
+function drawSleigh(t, dt) {
+  const x = ((t / 1000 * 140) % 1300) - 650, y = -300 + Math.sin(t / 700) * 26;
+  sparkles.push({ x: x - 40, y: y + 10, life: 1 });
+  sparkles = sparkles.filter(s => (s.life -= dt) > 0);
+  for (const s of sparkles) { ctx.globalAlpha = s.life; ctx.fillStyle = "#FAC775"; ctx.beginPath(); ctx.arc(s.x, s.y + (1 - s.life) * 20, 2.5, 0, 6.28); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  ctx.save(); ctx.translate(x, y);
+  ctx.strokeStyle = "#c9b48a"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(30, -6); ctx.lineTo(170, -14); ctx.stroke();
+  [70, 115, 160].forEach((rx, i) => {
+    const ry = -14 + Math.sin(t / 200 + i) * 4;
+    ctx.fillStyle = "#8a6a4a"; ctx.beginPath(); ctx.ellipse(rx, ry, 20, 9, 0, 0, 6.28); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(rx + 20, ry - 10, 8, 6, 0, 0, 6.28); ctx.fill();
+    ctx.strokeStyle = "#8a6a4a"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(rx - 12, ry + 6); ctx.lineTo(rx - 18, ry + 20); ctx.moveTo(rx + 10, ry + 6); ctx.lineTo(rx + 16, ry + 20); ctx.stroke();
+    ctx.strokeStyle = "#c9b48a"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(rx + 18, ry - 15); ctx.lineTo(rx + 12, ry - 28); ctx.moveTo(rx + 22, ry - 15); ctx.lineTo(rx + 28, ry - 28); ctx.stroke();
+    if (i === 2) { glow("#ff3b3b", 14); ctx.fillStyle = "#ff3b3b"; ctx.beginPath(); ctx.arc(rx + 29, ry - 9, 4, 0, 6.28); ctx.fill(); noGlow(); }
+  });
+  ctx.fillStyle = "#c0392b"; ctx.beginPath(); ctx.moveTo(-50, -20); ctx.lineTo(30, -20); ctx.quadraticCurveTo(40, 0, 20, 8); ctx.lineTo(-44, 8); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#FAC775"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-56, 18); ctx.lineTo(28, 18); ctx.quadraticCurveTo(44, 18, 40, 4); ctx.stroke();
+  ctx.fillStyle = "#e74c3c"; ctx.beginPath(); ctx.arc(-14, -32, 16, 0, 6.28); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(-6, -30, 9, 0, 6.28); ctx.fill();
+  ctx.fillStyle = "#f2c9a5"; ctx.beginPath(); ctx.arc(-6, -44, 8, 0, 6.28); ctx.fill();
+  ctx.fillStyle = "#e74c3c"; ctx.beginPath(); ctx.moveTo(-14, -48); ctx.lineTo(2, -48); ctx.lineTo(-10, -66); ctx.fill();
+  ctx.restore();
+}
+
+function drawTexts(sc) {
+  const days = daysToChristmas(), dim = sc === "asleep";
+  ctx.textAlign = "center";
+  ctx.globalAlpha = dim ? 0.35 : 1;
+  if (!dim) glow("rgba(255,255,255,.6)", 18);
+  ctx.fillStyle = "#fff";
+  if (days === 0) { ctx.font = "700 72px Quicksand, sans-serif"; ctx.fillText("¡Feliz Navidad!", 0, -170); }
+  else {
+    ctx.font = "700 100px Quicksand, sans-serif"; ctx.fillText(String(days), 0, -185);
+    noGlow(); ctx.fillStyle = "#F4C0D1"; ctx.font = "600 28px Quicksand, sans-serif";
+    ctx.fillText(days === 1 ? "día para Navidad" : "días para Navidad", 0, -148);
+  }
+  noGlow(); ctx.globalAlpha = 1;
+  if (track && !dim && manualScene === "auto") {
+    let name = "♪ " + track.name; if (name.length > 34) name = name.slice(0, 33) + "…";
+    ctx.fillStyle = "#9FE1CB"; ctx.font = "600 24px Quicksand, sans-serif"; ctx.fillText(name, 0, -112);
+  }
+}
+
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const want = manualScene === "auto" ? autoScene : manualScene;
+  if (want !== scene) { scene = want; sceneChangedAt = now; bursts = []; sparkles = []; }
+  const lit = scene !== "asleep", t = reduced ? 0 : now;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  K = Math.min(W, H) * 0.9 / 1000 * view.scale;
+  ctx.setTransform(K * view.fh, 0, 0, K * view.fv, W / 2 + view.x * dpr, H / 2 + view.y * dpr);
+  drawSky(t, lit);
+  if (scene === "fireworks") drawFireworks(now, reduced ? 0 : dt);
+  if (scene === "sleigh") drawSleigh(t, reduced ? 0 : dt);
+  drawTexts(scene);
+  drawSnow(dt, !lit, false);
+  drawTree(-395, 140, lit, false, t, 1);
+  drawTree(395, 125, lit, false, t, 2);
+  drawMound(lit);
+  drawTree(-300, 225, lit, true, t, 3);
+  drawTree(305, 190, lit, false, t, 4);
+  drawWorkshop(t, lit);
+  drawPole(lit);
+  drawSnowman(lit);
+  if (scene === "burrito") drawDonkey(t);
+  drawGlints(t, lit);
+  drawSnow(dt, !lit, true);
+  const fade = 1 - (now - sceneChangedAt) / 700;
+  if (fade > 0) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, W, H); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ====== Arranque ====== */
+(async () => {
+  await handleRedirect();
+  if (ls.get("tok", null)) { setStatus("Spotify conectado. Buscando qué suena…"); await loadPlaylist(); poll(); }
+  setInterval(() => { if (ls.get("tok", null)) poll(); }, 4000);
+})();
+}
+</script>
+</body>
+</html>
