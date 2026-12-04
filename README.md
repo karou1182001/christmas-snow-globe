@@ -14,11 +14,12 @@ Made by [That Fairy of Tech](https://instagram.com/thatfairyoftech) ✨
 
 | What's playing | Video |
 |---|---|
-| Nothing, or a song without its own video | Floating Christmas island (default) |
+| Nothing, or a song without its own video | Floating Christmas island with extra falling snow (default) |
 | "All I Want for Christmas Is You" | Christmas train |
 | "Jingle Bells" | Santa's sleigh across the moon |
 | "Libre soy" / "Let It Go" | Christmas tree |
 | "Let It Snow" / "Frosty the Snowman" | Hologram snowman |
+| "Feliz Navidad" | Dancing Santa |
 
 4. Videos crossfade when the song changes, loop seamlessly, and the song title glows for a few seconds.
 5. An iPad lies flat under a glass dome with a sheet of acetate at 45°, and the reflection makes the video float inside the globe (the Pepper's Ghost illusion).

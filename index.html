@@ -12,6 +12,8 @@ html,body{margin:0;height:100%;background:#000;color:#fff;overflow:hidden;font-f
 #stage{position:fixed;inset:0;transform-origin:center center}
 #stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity 1s ease}
 #stage video.on{opacity:1}
+#snow{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.2s ease;pointer-events:none}
+#snow.on{opacity:1}
 #title{position:absolute;left:0;right:0;top:6%;text-align:center;font:700 clamp(20px,4vh,40px) "Quicksand",sans-serif;color:#fff;text-shadow:0 0 14px rgba(255,255,255,.7),0 0 34px rgba(244,192,209,.5);opacity:0;transition:opacity 1.2s ease;pointer-events:none;padding:0 6vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #title.on{opacity:1}
 #count{position:absolute;left:0;right:0;top:4%;text-align:center;pointer-events:none;display:none}
@@ -37,6 +39,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 <div id="stage">
   <video id="vA" muted playsinline loop preload="auto"></video>
   <video id="vB" muted playsinline loop preload="auto"></video>
+  <canvas id="snow"></canvas>
   <div id="count"><b id="countNum"></b><span id="countLabel"></span></div>
   <div id="title"></div>
 </div>
@@ -75,17 +78,19 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 {
 /* ====== Videos y canciones: edita aquí ====== */
 const VIDEOS = {
-  default:  { file: "videos/house.mp4",                    label: "Isla (por defecto)" },
+  default:  { file: "videos/house.mp4",                    label: "Isla (por defecto)", snow: true },
   allIWant: { file: "videos/all-i-want-for-christmas.mp4", label: "All I Want for Christmas" },
   jingle:   { file: "videos/jingle-bells.mp4",             label: "Jingle Bells" },
   libreSoy: { file: "videos/libre-soy.mp4",                label: "Libre soy" },
   snowman:  { file: "videos/snowman.mp4",                  label: "Muñeco de nieve" },
+  feliz:    { file: "videos/feliz-navidad.mp4",            label: "Feliz Navidad" },
 };
 const SONG_VIDEOS = [
   { match: ["all i want for christmas"], video: "allIWant" },
   { match: ["jingle bell"], video: "jingle" },
   { match: ["libre soy", "let it go"], video: "libreSoy" },
   { match: ["let it snow", "frosty"], video: "snowman" },
+  { match: ["feliz navidad"], video: "feliz" },
 ];
 const TRACK_ID_VIDEOS = { /* "idDeSpotify": "jingle" */ };
 
@@ -123,7 +128,34 @@ function show(key) {
   if (!VIDEOS[key]) key = "default";
   if (key === currentKey) return;
   currentKey = key; swapTo(VIDEOS[key].file);
+  $("snow").classList.toggle("on", !!VIDEOS[key].snow);
 }
+
+/* ====== Nieve extra (solo en los videos con snow: true) ====== */
+const snowCv = $("snow"), sctx = snowCv.getContext("2d");
+let SW = 0, SH = 0;
+const sizeSnow = () => { const d = Math.min(2, window.devicePixelRatio || 1); SW = snowCv.width = innerWidth * d; SH = snowCv.height = innerHeight * d; };
+sizeSnow(); addEventListener("resize", sizeSnow);
+const flakeImg = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.35, "rgba(255,255,255,.85)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return c; })();
+const flakes = Array.from({ length: 170 }, () => { const z = Math.random() * 0.8 + 0.2; return { x: Math.random(), y: Math.random(), z, d: Math.random() * 6.28 }; });
+const stillSnow = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let lastSnow = performance.now();
+function snowFrame(now) {
+  const dt = Math.min(0.05, (now - lastSnow) / 1000); lastSnow = now;
+  if (snowCv.classList.contains("on")) {
+    sctx.clearRect(0, 0, SW, SH);
+    const unit = Math.min(SW, SH);
+    for (const f of flakes) {
+      if (!stillSnow) { f.y += (0.025 + f.z * 0.06) * dt; f.d += dt * (0.5 + f.z); f.x += Math.sin(f.d) * 0.004 * f.z * dt * 10; if (f.y > 1.05) { f.y = -0.05; f.x = Math.random(); } }
+      const r = unit * (0.004 + f.z * 0.011);
+      sctx.globalAlpha = 0.35 + f.z * 0.6;
+      sctx.drawImage(flakeImg, f.x * SW - r, f.y * SH - r, r * 2, r * 2);
+    }
+    sctx.globalAlpha = 1;
+  }
+  requestAnimationFrame(snowFrame);
+}
+requestAnimationFrame(snowFrame);
 setInterval(() => {
   const cur = vids[active];
   if (!looping && cur.duration && cur.duration - cur.currentTime < 1.05) {
