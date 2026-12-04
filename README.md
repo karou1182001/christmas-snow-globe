@@ -4,25 +4,26 @@ A Pepper's Ghost snow globe that comes alive with Christmas music. It connects t
 
 Made by [That Fairy of Tech](https://instagram.com/thatfairyoftech) ✨
 
-![The North Pole scene, awake](docs/north-pole.png)
+![The 3D North Pole version](docs/north-pole.png)
 
 ## How it works
 
 1. The page logs in to your Spotify account (Authorization Code with PKCE, so there's no backend and no secret).
 2. Every 4 seconds it asks Spotify what's playing (`GET /v1/me/player/currently-playing`).
-3. It picks a scene:
+3. It picks a video:
 
-| What's playing | Scene |
+| What's playing | Video |
 |---|---|
-| "Mi burrito sabanero" | A little donkey walks through the North Pole 🫏 |
-| "Feliz Navidad" | Fireworks over the North Pole 🎆 |
-| "Jingle Bells" | Santa's sleigh flies across the aurora 🛷 |
-| Any other Christmas song (by title or from your Christmas playlist) | The North Pole wakes up: lights, aurora, snow ✨ |
-| Non-Christmas music, paused, or nothing | The globe falls asleep 😴 |
+| Nothing, or a song without its own video | Floating Christmas island (default) |
+| "All I Want for Christmas Is You" | Christmas train |
+| "Jingle Bells" | Santa's sleigh across the moon |
+| "Libre soy" / "Let It Go" | Christmas tree |
+| "Let It Snow" / "Frosty the Snowman" | Hologram snowman |
 
-4. The scene is drawn on a black `<canvas>`. An iPad lies flat under a glass dome with a sheet of acetate at 45°, and the reflection makes the scene float inside the globe (the Pepper's Ghost illusion).
+4. Videos crossfade when the song changes, loop seamlessly, and the song title glows for a few seconds.
+5. An iPad lies flat under a glass dome with a sheet of acetate at 45°, and the reflection makes the video float inside the globe (the Pepper's Ghost illusion).
 
-![The globe, asleep](docs/asleep.png)
+There's also a fully 3D North Pole version built with three.js in `north-pole-3d.html`.
 
 ## Setup
 
@@ -37,7 +38,7 @@ Made by [That Fairy of Tech](https://instagram.com/thatfairyoftech) ✨
 
 ## Customize
 
-Edit `SONG_SCENES` at the top of the script to map more songs to scenes, or add track IDs to `TRACK_ID_SCENES`.
+Add videos to the `videos/` folder, list them in `VIDEOS`, and map songs to them in `SONG_VIDEOS` (or by Spotify track ID in `TRACK_ID_VIDEOS`).
 
 ## Building the globe
 
@@ -46,4 +47,4 @@ Edit `SONG_SCENES` at the top of the script to map more songs to scenes, or add 
 - An iPad or phone lying flat underneath, with brightness at max
 - A dark room
 
-Use the flip and size buttons on the page to line the reflection up inside the glass.
+Use the flip, size and position buttons on the page to line the reflection up inside the glass.

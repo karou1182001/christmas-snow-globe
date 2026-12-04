@@ -3,26 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bola de nieve musical</title>
+<title>Christmas Snow Globe</title>
 <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#000;color:#fff;overflow:hidden;font-family:"Quicksand",system-ui,sans-serif}
 #stage{position:fixed;inset:0;transform-origin:center center}
-#stage canvas{display:block;width:100%;height:100%}
-#hud{position:absolute;top:5%;left:0;right:0;text-align:center;pointer-events:none;transition:opacity .8s}
-#hud.dim{opacity:.35}
-#count{font:700 clamp(54px,11vh,124px)/1 "Quicksand",system-ui,sans-serif;text-shadow:0 0 18px rgba(255,255,255,.55),0 0 42px rgba(244,192,209,.35)}
-#count.xmas{font-size:clamp(40px,8vh,90px)}
-#countLabel{font:600 clamp(18px,3vh,30px) "Quicksand",system-ui,sans-serif;color:#F4C0D1;margin-top:4px}
-#song{font:600 clamp(15px,2.4vh,24px) "Quicksand",system-ui,sans-serif;color:#9FE1CB;margin-top:8px;min-height:1.2em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8vw}
-#zzz{position:absolute;transform:translate(-50%,-100%);font:700 28px "Quicksand",sans-serif;color:#F4C0D1;pointer-events:none;opacity:0}
-#zzz span{display:inline-block;animation:float 2.4s ease-in-out infinite}
-@keyframes float{0%{translate:0 0;opacity:.2}50%{opacity:1}100%{translate:30px -60px;opacity:0}}
-@media (prefers-reduced-motion: reduce){#zzz span{animation:none}}
-#fade{position:fixed;inset:0;background:#000;pointer-events:none;opacity:0}
-#ui{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);width:min(680px,94vw);max-height:80vh;overflow:auto;padding:12px;border-radius:16px;background:#141414;border:1px solid #2a2a2a;transition:opacity .3s}
+#stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity 1s ease}
+#stage video.on{opacity:1}
+#title{position:absolute;left:0;right:0;top:6%;text-align:center;font:700 clamp(20px,4vh,40px) "Quicksand",sans-serif;color:#fff;text-shadow:0 0 14px rgba(255,255,255,.7),0 0 34px rgba(244,192,209,.5);opacity:0;transition:opacity 1.2s ease;pointer-events:none;padding:0 6vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#title.on{opacity:1}
+#count{position:absolute;left:0;right:0;top:4%;text-align:center;pointer-events:none;display:none}
+#count.on{display:block}
+#count b{display:block;font:700 clamp(44px,9vh,100px)/1 "Quicksand",sans-serif;text-shadow:0 0 18px rgba(255,255,255,.55)}
+#count span{font:600 clamp(16px,2.6vh,26px) "Quicksand",sans-serif;color:#F4C0D1}
+#ui{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);width:min(680px,94vw);max-height:80vh;overflow:auto;padding:12px;border-radius:16px;background:#141414;border:1px solid #2a2a2a;transition:opacity .3s;z-index:5}
 #ui.hide{opacity:0;pointer-events:none}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
 .label{font-size:13px;color:#9a9a9a;width:100%}
@@ -33,13 +29,17 @@ button:focus-visible,input:focus-visible{outline:2px solid #F4C0D1;outline-offse
 input{flex:1 1 220px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid #3a3a3a;background:#0d0d0d;color:#fff;font:16px "Quicksand",system-ui,sans-serif}
 #status{font-size:14px;color:#cfcfcf}
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
-#hint{position:fixed;top:10px;left:0;right:0;text-align:center;font-size:13px;color:#777;transition:opacity .3s;pointer-events:none}
+#hint{position:fixed;top:10px;left:0;right:0;text-align:center;font-size:13px;color:#777;transition:opacity .3s;pointer-events:none;z-index:5}
 #hint.hide{opacity:0}
 </style>
 </head>
 <body>
-<div id="stage"><div id="hud"><div id="count"></div><div id="countLabel"></div><div id="song"></div></div><div id="zzz"><span>z z z</span></div></div>
-<div id="fade"></div>
+<div id="stage">
+  <video id="vA" muted playsinline loop preload="auto"></video>
+  <video id="vB" muted playsinline loop preload="auto"></video>
+  <div id="count"><b id="countNum"></b><span id="countLabel"></span></div>
+  <div id="title"></div>
+</div>
 <div id="hint">Toca la pantalla para mostrar u ocultar los controles</div>
 <div id="ui">
   <div id="status">Sin conectar a Spotify. Modo demo activo.</div>
@@ -47,14 +47,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
     <button id="connect" class="main">Conectar Spotify</button>
     <button id="disconnect">Desconectar</button>
   </div>
-  <div class="row"><span class="label">Escena (Auto = la decide Spotify)</span>
-    <button data-scene="auto">Auto</button>
-    <button data-scene="asleep">Dormida</button>
-    <button data-scene="city">Polo Norte</button>
-    <button data-scene="burrito">Burrito</button>
-    <button data-scene="fireworks">Fuegos</button>
-    <button data-scene="sleigh">Trineo</button>
-  </div>
+  <div class="row" id="sceneRow"><span class="label">Video (Auto = lo decide Spotify)</span></div>
   <div class="row"><span class="label">Ajustes del reflejo</span>
     <button id="flipV">Voltear ↕</button>
     <button id="flipH">Voltear ↔</button>
@@ -64,11 +57,11 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
     <button id="down" aria-label="Bajar">↓</button>
     <button id="left" aria-label="Izquierda">←</button>
     <button id="right" aria-label="Derecha">→</button>
+    <button id="countToggle">Contador</button>
   </div>
   <details>
     <summary>Configuración de Spotify</summary>
     <div class="row"><span class="label">Client ID de tu app en developer.spotify.com</span><input id="clientId" autocomplete="off" spellcheck="false"></div>
-    <div class="row"><span class="label">Link o ID de tu playlist navideña (opcional)</span><input id="playlist" autocomplete="off" spellcheck="false"></div>
     <div class="row"><span class="label" id="redirectInfo"></span></div>
     <div class="row"><button id="save">Guardar</button></div>
   </details>
@@ -78,28 +71,23 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
   </div>
 </div>
 
-<script type="importmap">
-{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-} }
-</script>
-<script type="module">
-import * as THREE from "three";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-
+<script>
 {
-/* ====== Canciones y escenas: edita aquí ====== */
-const SONG_SCENES = [
-  { match: ["burrito sabanero", "mi burrito"], scene: "burrito" },
-  { match: ["feliz navidad"], scene: "fireworks" },
-  { match: ["jingle bell"], scene: "sleigh" },
+/* ====== Videos y canciones: edita aquí ====== */
+const VIDEOS = {
+  default:  { file: "videos/house.mp4",                    label: "Isla (por defecto)" },
+  allIWant: { file: "videos/all-i-want-for-christmas.mp4", label: "All I Want for Christmas" },
+  jingle:   { file: "videos/jingle-bells.mp4",             label: "Jingle Bells" },
+  libreSoy: { file: "videos/libre-soy.mp4",                label: "Libre soy" },
+  snowman:  { file: "videos/snowman.mp4",                  label: "Muñeco de nieve" },
+};
+const SONG_VIDEOS = [
+  { match: ["all i want for christmas"], video: "allIWant" },
+  { match: ["jingle bell"], video: "jingle" },
+  { match: ["libre soy", "let it go"], video: "libreSoy" },
+  { match: ["let it snow", "frosty"], video: "snowman" },
 ];
-const TRACK_ID_SCENES = { /* "idDeSpotify": "burrito" */ };
-const CHRISTMAS_WORDS = ["navidad","christmas","xmas","santa","jingle","noche de paz","silent night","villancico","nieve","snow","peces en el rio","tamborilero","drummer","rudolph","sleigh","campana","aguinaldo","nochebuena","holly","mistletoe","noel","reno","burrito","feliz ano","vispera"];
+const TRACK_ID_VIDEOS = { /* "idDeSpotify": "jingle" */ };
 
 /* ====== Utilidades ====== */
 const $ = id => document.getElementById(id);
@@ -112,17 +100,58 @@ const norm = s => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "
 const REDIRECT = location.origin + location.pathname;
 if (!ls.get("clientId", "")) ls.set("clientId", "9080be22c4ca4163b13c43d70786fa86");
 $("redirectInfo").textContent = "Redirect URI para tu app de Spotify: " + REDIRECT;
+$("clientId").value = ls.get("clientId", "");
+const setStatus = t => { $("status").textContent = t; };
 
 /* ====== Estado ====== */
 const view = Object.assign({ fv: 1, fh: 1, scale: 1, x: 0, y: 0 }, ls.get("globeView", {}));
-let manualScene = "auto", autoScene = "asleep", track = null, christmasIds = new Set();
-let scene = "asleep", sceneChangedAt = performance.now();
-$("clientId").value = ls.get("clientId", "");
-$("playlist").value = ls.get("playlist", "");
+let manual = "auto", autoVideo = "default", track = null, lastTrackId = null;
 
-const setStatus = t => { $("status").textContent = t; };
-const markSceneButtons = () => document.querySelectorAll("[data-scene]").forEach(b => b.classList.toggle("on", b.dataset.scene === manualScene));
-markSceneButtons();
+/* ====== Reproductor con transiciones suaves ====== */
+const vids = [$("vA"), $("vB")];
+let active = 0, currentKey = null, looping = false;
+function swapTo(file) {
+  const cur = vids[active], next = vids[1 - active];
+  if (next.getAttribute("src") !== file) next.setAttribute("src", file);
+  try { next.currentTime = 0; } catch (e) {}
+  const p = next.play(); if (p) p.catch(() => {});
+  next.classList.add("on"); cur.classList.remove("on");
+  active = 1 - active;
+  setTimeout(() => { if (!cur.classList.contains("on")) cur.pause(); }, 1100);
+}
+function show(key) {
+  if (!VIDEOS[key]) key = "default";
+  if (key === currentKey) return;
+  currentKey = key; swapTo(VIDEOS[key].file);
+}
+setInterval(() => {
+  const cur = vids[active];
+  if (!looping && cur.duration && cur.duration - cur.currentTime < 1.05) {
+    looping = true; swapTo(cur.getAttribute("src"));
+    setTimeout(() => { looping = false; }, 1500);
+  }
+}, 100);
+
+/* ====== Título de la canción ====== */
+let titleTimer = 0;
+function flashTitle(text) {
+  const el = $("title"); el.textContent = text; el.classList.add("on");
+  clearTimeout(titleTimer); titleTimer = setTimeout(() => el.classList.remove("on"), 5000);
+}
+
+/* ====== Contador (opcional) ====== */
+function daysToChristmas() {
+  const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let target = new Date(now.getFullYear(), 11, 25);
+  if (today > target) target = new Date(now.getFullYear() + 1, 11, 25);
+  return Math.round((target - today) / 86400000);
+}
+function renderCount() {
+  const d = daysToChristmas(), on = ls.get("showCount", false);
+  $("count").classList.toggle("on", on); $("countToggle").classList.toggle("on", on);
+  $("countNum").textContent = d === 0 ? "¡Feliz Navidad!" : String(d);
+  $("countLabel").textContent = d === 0 ? "" : (d === 1 ? "día para Navidad" : "días para Navidad");
+}
 
 /* ====== Spotify: login PKCE ====== */
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -134,10 +163,9 @@ async function login() {
   const verifier = randomString(64);
   ls.set("verifier", verifier);
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-  const p = new URLSearchParams({ client_id: clientId, response_type: "code", redirect_uri: REDIRECT, scope: "user-read-currently-playing playlist-read-private", code_challenge_method: "S256", code_challenge: challenge });
+  const p = new URLSearchParams({ client_id: clientId, response_type: "code", redirect_uri: REDIRECT, scope: "user-read-currently-playing", code_challenge_method: "S256", code_challenge: challenge });
   location.href = "https://accounts.spotify.com/authorize?" + p;
 }
-
 async function tokenRequest(body) {
   const res = await fetch("https://accounts.spotify.com/api/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
   if (!res.ok) throw new Error("token " + res.status);
@@ -146,7 +174,6 @@ async function tokenRequest(body) {
   ls.set("tok", tok);
   return tok;
 }
-
 async function handleRedirect() {
   const q = new URLSearchParams(location.search);
   if (q.get("error")) { setStatus("Spotify no dio permiso: " + q.get("error")); history.replaceState(null, "", REDIRECT); return; }
@@ -158,7 +185,6 @@ async function handleRedirect() {
     setStatus("¡Conectada a Spotify! Pon un villancico.");
   } catch (e) { setStatus("No se pudo conectar. Revisa el Client ID y la Redirect URI."); }
 }
-
 async function getToken() {
   const tok = ls.get("tok", null);
   if (!tok) return null;
@@ -167,34 +193,12 @@ async function getToken() {
   catch (e) { ls.del("tok"); setStatus("La sesión expiró. Conecta Spotify de nuevo."); return null; }
 }
 
-async function loadPlaylist() {
-  const raw = ls.get("playlist", "");
-  const m = raw.match(/playlist\/([A-Za-z0-9]+)/);
-  const id = m ? m[1] : raw.trim();
-  if (!id) return;
-  const token = await getToken();
-  if (!token) return;
-  const ids = new Set();
-  let url = "https://api.spotify.com/v1/playlists/" + encodeURIComponent(id) + "/tracks?limit=100&fields=next,items(track(id))";
-  try {
-    while (url) {
-      const res = await fetch(url, { headers: { Authorization: "Bearer " + token } });
-      if (!res.ok) throw new Error(res.status);
-      const j = await res.json();
-      (j.items || []).forEach(it => it.track && it.track.id && ids.add(it.track.id));
-      url = j.next;
-    }
-    christmasIds = ids;
-  } catch (e) { setStatus("No pude leer la playlist. Revisa el link (debe ser tuya o pública)."); }
-}
-
-function sceneFor(t) {
-  if (!t) return "asleep";
-  if (TRACK_ID_SCENES[t.id]) return TRACK_ID_SCENES[t.id];
+function videoFor(t) {
+  if (!t) return "default";
+  if (TRACK_ID_VIDEOS[t.id]) return TRACK_ID_VIDEOS[t.id];
   const n = norm(t.name);
-  for (const rule of SONG_SCENES) if (rule.match.some(m => n.includes(m))) return rule.scene;
-  if (christmasIds.has(t.id) || CHRISTMAS_WORDS.some(w => n.includes(w))) return "city";
-  return "asleep";
+  for (const rule of SONG_VIDEOS) if (rule.match.some(m => n.includes(norm(m)))) return rule.video;
+  return "default";
 }
 
 let backoffUntil = 0;
@@ -204,395 +208,70 @@ async function poll() {
   if (!token) return;
   try {
     const res = await fetch("https://api.spotify.com/v1/me/player/currently-playing", { headers: { Authorization: "Bearer " + token } });
-    if (res.status === 204) { track = null; }
+    if (res.status === 204) track = null;
     else if (res.status === 401) { const t = ls.get("tok", {}); t.exp = 0; ls.set("tok", t); return; }
     else if (res.status === 429) { backoffUntil = Date.now() + 15000; return; }
     else if (res.ok) {
       const j = await res.json();
       track = (j && j.is_playing && j.item) ? { id: j.item.id, name: j.item.name, artist: (j.item.artists || []).map(a => a.name).join(", ") } : null;
     }
-    autoScene = sceneFor(track);
+    autoVideo = videoFor(track);
+    if (track && track.id !== lastTrackId && manual === "auto") flashTitle("♪ " + track.name);
+    lastTrackId = track ? track.id : null;
+    if (manual === "auto") show(autoVideo);
     setStatus(track ? "Sonando: " + track.name + " · " + track.artist : "Spotify conectado. No está sonando nada.");
   } catch (e) { setStatus("Sin conexión con Spotify. Reintentando…"); }
 }
 
 /* ====== Controles ====== */
-const ui = $("ui"), hint = $("hint");
-const saveView = () => ls.set("globeView", view);
+const ui = $("ui"), hint = $("hint"), stage = $("stage");
+const applyView = () => { stage.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.fh * view.scale}, ${view.fv * view.scale})`; ls.set("globeView", view); };
 const bind = (id, fn) => $(id).addEventListener("click", e => { e.stopPropagation(); fn(); });
 bind("connect", login);
-bind("disconnect", () => { ls.del("tok"); track = null; autoScene = "asleep"; setStatus("Desconectada. Modo demo activo."); });
-bind("save", () => { ls.set("clientId", $("clientId").value.trim()); ls.set("playlist", $("playlist").value.trim()); setStatus("Guardado."); loadPlaylist(); });
-bind("flipV", () => { view.fv *= -1; saveView(); });
-bind("flipH", () => { view.fh *= -1; saveView(); });
-bind("smaller", () => { view.scale = Math.max(0.3, +(view.scale - 0.1).toFixed(2)); saveView(); });
-bind("bigger", () => { view.scale = Math.min(3, +(view.scale + 0.1).toFixed(2)); saveView(); });
-bind("up", () => { view.y -= 20; saveView(); });
-bind("down", () => { view.y += 20; saveView(); });
-bind("left", () => { view.x -= 20; saveView(); });
-bind("right", () => { view.x += 20; saveView(); });
+bind("disconnect", () => { ls.del("tok"); track = null; autoVideo = "default"; if (manual === "auto") show("default"); setStatus("Desconectada. Modo demo activo."); });
+bind("save", () => { ls.set("clientId", $("clientId").value.trim()); setStatus("Guardado."); });
+bind("flipV", () => { view.fv *= -1; applyView(); });
+bind("flipH", () => { view.fh *= -1; applyView(); });
+bind("smaller", () => { view.scale = Math.max(0.3, +(view.scale - 0.1).toFixed(2)); applyView(); });
+bind("bigger", () => { view.scale = Math.min(3, +(view.scale + 0.1).toFixed(2)); applyView(); });
+bind("up", () => { view.y -= 20; applyView(); });
+bind("down", () => { view.y += 20; applyView(); });
+bind("left", () => { view.x -= 20; applyView(); });
+bind("right", () => { view.x += 20; applyView(); });
+bind("countToggle", () => { ls.set("showCount", !ls.get("showCount", false)); renderCount(); });
 bind("full", () => { try { const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); p && p.catch(() => {}); } catch (e) {} });
 bind("hideUi", () => { ui.classList.add("hide"); hint.classList.add("hide"); });
-document.querySelectorAll("[data-scene]").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); manualScene = b.dataset.scene; markSceneButtons(); }));
 ui.addEventListener("click", e => e.stopPropagation());
-document.body.addEventListener("click", () => { const h = ui.classList.toggle("hide"); hint.classList.toggle("hide", h); });
+document.body.addEventListener("click", () => {
+  const h = ui.classList.toggle("hide"); hint.classList.toggle("hide", h);
+  vids[active].play().catch(() => {});
+});
+
+const sceneRow = $("sceneRow");
+const choices = [["auto", "Auto"], ...Object.entries(VIDEOS).map(([k, v]) => [k, v.label])];
+for (const [key, label] of choices) {
+  const b = document.createElement("button");
+  b.textContent = label; b.dataset.key = key;
+  b.addEventListener("click", e => {
+    e.stopPropagation(); manual = key;
+    sceneRow.querySelectorAll("button").forEach(x => x.classList.toggle("on", x.dataset.key === manual));
+    show(manual === "auto" ? autoVideo : manual);
+  });
+  sceneRow.appendChild(b);
+}
+sceneRow.querySelector('[data-key="auto"]').classList.add("on");
 
 let lock = null;
 const wake = async () => { try { lock = await navigator.wakeLock.request("screen"); } catch (e) {} };
 wake();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); });
 
-/* ====== Escena 3D: Polo Norte ====== */
-const stage = $("stage"), zzz = $("zzz");
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-stage.prepend(renderer.domElement);
-
-const scene3 = new THREE.Scene();
-scene3.background = new THREE.Color(0x000000);
-const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene3, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.9, 0.55, 0.62);
-composer.addPass(bloom);
-composer.addPass(new OutputPass());
-
-function resize3() {
-  const w = innerWidth, h = innerHeight;
-  renderer.setSize(w, h); composer.setSize(w, h);
-  camera.aspect = w / h;
-  camera.fov = w / h < 1 ? 50 : 36;
-  camera.updateProjectionMatrix();
-}
-resize3(); addEventListener("resize", resize3);
-
-const R = 5, MOUND_H = 0.32;
-const surfaceY = (x, z) => MOUND_H * Math.sqrt(Math.max(0, R * R - x * x - z * z));
-const mat = (color, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.85, metalness: 0 }, o));
-const add = (obj, parent = scene3) => { obj.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); parent.add(obj); return obj; };
-const glowMats = [];   // { m, base, kind, phase }
-const glowMat = (color, base, kind = "steady", phase = 0) => { const m = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: color, emissiveIntensity: base, roughness: 0.4 }); glowMats.push({ m, base, kind, phase }); return m; };
-
-/* Luces */
-const hemi = new THREE.HemisphereLight(0xbfd0ff, 0x1a2030, 0.5); scene3.add(hemi);
-const moon = new THREE.DirectionalLight(0x9fb7ff, 0.7);
-moon.position.set(-6, 10, 6); moon.castShadow = true;
-moon.shadow.mapSize.set(1024, 1024); Object.assign(moon.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 30 });
-scene3.add(moon);
-const warm = new THREE.PointLight(0xffb060, 2.6, 6, 2); warm.position.set(0, 2.7, 1.3); scene3.add(warm);
-const treeLight = new THREE.PointLight(0xffd27a, 3, 5, 1.8); treeLight.position.set(-2.6, 3.2, 1.4); scene3.add(treeLight);
-
-/* Montaña de nieve */
-const moundGeo = new THREE.SphereGeometry(R, 96, 48, 0, Math.PI * 2, 0, Math.PI / 2);
-const pos = moundGeo.attributes.position;
-for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i); pos.setY(i, pos.getY(i) * MOUND_H + Math.sin(x * 2.1) * Math.cos(z * 1.7) * 0.03); }
-moundGeo.computeVertexNormals();
-const snowMat = mat(0xf3f7ff, { roughness: 0.95 });
-add(new THREE.Mesh(moundGeo, snowMat));
-const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.05, R + 0.25, 0.35, 96, 1, true), mat(0x3a2618, { roughness: 0.6, side: THREE.DoubleSide }));
-baseRing.position.y = -0.17; add(baseRing);
-
-/* Taller de Santa */
-const shop = new THREE.Group();
-const woodMat = mat(0x7a4a2a, { roughness: 0.9 });
-const body = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.6, 1.8), woodMat); body.position.y = 0.8; shop.add(body);
-for (let i = 0; i < 7; i++) { const plank = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.03, 1.82), mat(0x4e2e19)); plank.position.y = 0.2 + i * 0.2; shop.add(plank); }
-const gable = new THREE.Shape(); gable.moveTo(-1.2, 0); gable.lineTo(0, 0.85); gable.lineTo(1.2, 0); gable.lineTo(-1.2, 0);
-[0.9, -0.9].forEach(z => { const g = new THREE.Mesh(new THREE.ExtrudeGeometry(gable, { depth: 0.04, bevelEnabled: false }), woodMat); g.position.set(0, 1.6, z - 0.02); shop.add(g); });
-const roofMat = mat(0x8e2323, { roughness: 0.7 });
-[-1, 1].forEach(s => {
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.1, 2.25), roofMat); slab.position.set(s * 0.64, 2.06, 0); slab.rotation.z = -s * 0.62; shop.add(slab);
-  const snow = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.14, 2.32), snowMat); snow.position.set(s * 0.6, 2.14, 0); snow.rotation.z = -s * 0.62; shop.add(snow);
-});
-const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.9, 0.34), mat(0x7d2a2a)); chimney.position.set(0.62, 2.45, -0.35); shop.add(chimney);
-const chimCap = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.1, 0.44), snowMat); chimCap.position.set(0.62, 2.92, -0.35); shop.add(chimCap);
-const windowMat = glowMat(0xffb35a, 2.4, "window");
-[-0.66, 0.66].forEach(x => {
-  const w = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.5), windowMat); w.position.set(x, 0.95, 0.905); shop.add(w);
-  const frameM = mat(0x3b2213);
-  [[0, 0.26, 0.6, 0.05], [0, -0.26, 0.6, 0.05], [-0.28, 0, 0.05, 0.56], [0.28, 0, 0.05, 0.56], [0, 0, 0.03, 0.5], [0, 0, 0.52, 0.03]].forEach(([dx, dy, w2, h2]) => { const f = new THREE.Mesh(new THREE.BoxGeometry(w2, h2, 0.04), frameM); f.position.set(x + dx, 0.95 + dy, 0.92); shop.add(f); });
-  const sill = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.07, 0.14), snowMat); sill.position.set(x, 0.66, 0.95); shop.add(sill);
-});
-const doorMat = glowMat(0xff9a40, 1.2, "window");
-const door = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.85), doorMat); door.position.set(0, 0.43, 0.905); shop.add(door);
-const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.035, 8, 24), mat(0x1f6b3c)); wreath.position.set(0, 0.62, 0.93); shop.add(wreath);
-const bulbColors = [0xff3b3b, 0x3bff7a, 0xffc93b, 0x3bb8ff, 0xff6ad5];
-for (let i = 0; i < 21; i++) {
-  const u = i / 20, x = -1.28 + u * 2.56, y = 1.62 + (1 - Math.abs(u - 0.5) * 2) * 0.86;
-  const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), glowMat(bulbColors[i % 5], 3, "twinkle", i * 0.9));
-  b.position.set(x, y - 0.04, 1.08); shop.add(b);
-}
-shop.position.set(0, surfaceY(0, 0) - 0.08, -0.4);
-add(shop);
-
-/* Pinos */
-function makeTree(x, z, h, lights) {
-  const t = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * h, 0.12 * h, 0.3 * h, 10), mat(0x4a2e1c)); trunk.position.y = 0.15 * h; t.add(trunk);
-  const green = mat(0x1d5e39, { roughness: 0.9 });
-  for (let i = 0; i < 4; i++) {
-    const r = (0.55 - i * 0.11) * h, ch = (0.42 - i * 0.04) * h, y = 0.3 * h + i * 0.2 * h + ch / 2;
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, ch, 18), green); cone.position.y = y; t.add(cone);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.45, ch * 0.32, 18), snowMat); cap.position.y = y + ch * 0.34; t.add(cap);
-  }
-  if (lights) {
-    for (let i = 0; i < 26; i++) {
-      const u = i / 26, yy = 0.38 * h + u * 0.8 * h, rr = (0.5 - u * 0.42) * h * 0.92, a = i * 2.4;
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.035 * h / 2.6, 8, 6), glowMat(bulbColors[i % 5], 3, "twinkle", i * 1.3));
-      b.position.set(Math.cos(a) * rr, yy, Math.sin(a) * rr); t.add(b);
-    }
-    const starShape = new THREE.Shape();
-    for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? 0.06 * h : 0.14 * h; i ? starShape.lineTo(Math.cos(a) * rad, Math.sin(a) * rad) : starShape.moveTo(Math.cos(a) * rad, Math.sin(a) * rad); }
-    const star = new THREE.Mesh(new THREE.ExtrudeGeometry(starShape, { depth: 0.03 * h, bevelEnabled: false }), glowMat(0xffd24d, 3.5, "steady"));
-    star.position.set(0, 1.27 * h, 0); t.add(star);
-  }
-  t.position.set(x, surfaceY(x, z) - 0.05, z);
-  return add(t);
-}
-makeTree(-2.6, 0.6, 2.7, true);
-makeTree(2.7, -0.3, 2.2, false);
-makeTree(-3.7, -1.0, 1.6, false);
-makeTree(3.7, 0.9, 1.35, false);
-makeTree(-1.6, -2.6, 2.0, false);
-makeTree(1.9, -2.7, 1.8, false);
-makeTree(3.1, -1.9, 1.3, false);
-
-/* Muñeco de nieve */
-const snowman = new THREE.Group();
-[[0.45, 0.42], [0.32, 1.05], [0.22, 1.5]].forEach(([r, y]) => { const s = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 18), snowMat); s.position.y = y; snowman.add(s); });
-const coal = mat(0x111111);
-[[-0.08, 1.56, 0.19], [0.08, 1.56, 0.19], [0, 1.1, 0.31], [0, 0.95, 0.31]].forEach(p => { const c = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), coal); c.position.set(...p); snowman.add(c); });
-const carrot = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.24, 10), mat(0xff7a1a)); carrot.rotation.x = Math.PI / 2; carrot.position.set(0, 1.5, 0.32); snowman.add(carrot);
-const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.06, 8, 20), mat(0xd32f2f)); scarf.rotation.x = Math.PI / 2; scarf.position.y = 1.3; snowman.add(scarf);
-const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.04, 20), coal); brim.position.y = 1.7; snowman.add(brim);
-const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.32, 20), coal); hat.position.y = 1.87; snowman.add(hat);
-snowman.position.set(-1.65, surfaceY(-1.65, 1.5) - 0.12, 1.5); snowman.rotation.y = 0.35;
-add(snowman);
-
-/* Poste Polo Norte */
-function stripeTexture() {
-  const c = document.createElement("canvas"); c.width = 64; c.height = 256; const g = c.getContext("2d");
-  g.fillStyle = "#fff"; g.fillRect(0, 0, 64, 256); g.fillStyle = "#d32f2f";
-  for (let y = -64; y < 320; y += 48) { g.beginPath(); g.moveTo(0, y); g.lineTo(64, y - 24); g.lineTo(64, y - 4); g.lineTo(0, y + 20); g.fill(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 3); return t;
-}
-function signTexture() {
-  const c = document.createElement("canvas"); c.width = 512; c.height = 160; const g = c.getContext("2d");
-  g.fillStyle = "#6b3f22"; g.fillRect(0, 0, 512, 160);
-  g.fillStyle = "rgba(0,0,0,.18)"; for (let y = 20; y < 160; y += 34) g.fillRect(0, y, 512, 3);
-  g.fillStyle = "#fff4d6"; g.font = "700 78px Quicksand, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("POLO NORTE", 256, 84);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-const pole = new THREE.Group();
-const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.2, 20), new THREE.MeshStandardMaterial({ map: stripeTexture(), roughness: 0.4 })); stick.position.y = 1.1; pole.add(stick);
-const knob = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), glowMat(0xffc93b, 1.6, "steady")); knob.position.y = 2.25; pole.add(knob);
-const sign = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.36, 0.06), [mat(0x6b3f22), mat(0x6b3f22), mat(0x6b3f22), mat(0x6b3f22), new THREE.MeshStandardMaterial({ map: signTexture(), roughness: 0.8 }), mat(0x6b3f22)]);
-sign.position.set(0, 1.75, 0.08); pole.add(sign);
-const signSnow = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.06, 0.1), snowMat); signSnow.position.set(0, 1.95, 0.08); pole.add(signSnow);
-pole.position.set(1.85, surfaceY(1.85, 1.3) - 0.05, 1.3); pole.rotation.y = -0.25;
-add(pole);
-
-/* Aurora boreal */
-const auroraMat = new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  uniforms: { uTime: { value: 0 }, uLevel: { value: 1 } },
-  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-  fragmentShader: `varying vec2 vUv; uniform float uTime; uniform float uLevel;
-    float band(float y, float c, float w){ return smoothstep(w, 0.0, abs(y - c)); }
-    void main(){
-      float x = vUv.x, y = vUv.y;
-      float c1 = 0.55 + 0.12*sin(x*6.0 + uTime*0.25) + 0.05*sin(x*17.0 - uTime*0.4);
-      float c2 = 0.40 + 0.10*sin(x*5.0 - uTime*0.2 + 2.0);
-      float rays = 0.65 + 0.35*sin(x*90.0 + uTime*0.6 + sin(x*12.0)*3.0);
-      float edge = smoothstep(0.0, 0.25, x) * smoothstep(1.0, 0.75, x);
-      vec3 col = vec3(0.2,1.0,0.6) * band(y, c1, 0.22) * rays + vec3(0.6,0.35,1.0) * band(y, c2, 0.16) * 0.7;
-      gl_FragColor = vec4(col * edge * uLevel * 0.55, 1.0);
-    }`
-});
-const aurora = new THREE.Mesh(new THREE.PlaneGeometry(26, 9), auroraMat);
-aurora.position.set(0, 7.2, -7); scene3.add(aurora);
-
-/* Estrellas */
-const starGeo = new THREE.BufferGeometry(), starPos = [];
-for (let i = 0; i < 260; i++) starPos.push((Math.random() - 0.5) * 34, 4 + Math.random() * 12, -9 - Math.random() * 4);
-starGeo.setAttribute("position", new THREE.Float32BufferAttribute(starPos, 3));
-const dot = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.4, "rgba(255,255,255,.6)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
-const starMat = new THREE.PointsMaterial({ size: 0.12, map: dot, transparent: true, depthWrite: false, color: 0xffffff });
-scene3.add(new THREE.Points(starGeo, starMat));
-
-/* Nieve */
-const SNOW = 2200, snowGeo = new THREE.BufferGeometry(), sp = new Float32Array(SNOW * 3), sv = new Float32Array(SNOW);
-for (let i = 0; i < SNOW; i++) { sp[i * 3] = (Math.random() - 0.5) * 16; sp[i * 3 + 1] = Math.random() * 12; sp[i * 3 + 2] = (Math.random() - 0.5) * 10; sv[i] = 0.35 + Math.random() * 0.6; }
-snowGeo.setAttribute("position", new THREE.BufferAttribute(sp, 3));
-const snowPts = new THREE.Points(snowGeo, new THREE.PointsMaterial({ size: 0.09, map: dot, transparent: true, depthWrite: false, color: 0xffffff, opacity: 0.95 }));
-scene3.add(snowPts);
-
-/* Humo */
-const smoke = [];
-for (let i = 0; i < 9; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: 0xb9c4d8, transparent: true, opacity: 0, depthWrite: false })); scene3.add(m); smoke.push({ m, off: i / 9 }); }
-const chimneyTop = new THREE.Vector3(0.62, shop.position.y + 3.0, shop.position.z - 0.35);
-
-/* Burrito */
-const donkey = new THREE.Group();
-const furM = mat(0x9c7a58), darkFur = mat(0x6b5440);
-const dBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.5, 6, 12), furM); dBody.rotation.z = Math.PI / 2; dBody.position.y = 0.55; donkey.add(dBody);
-const dNeck = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.3, 6, 10), furM); dNeck.position.set(0.42, 0.78, 0); dNeck.rotation.z = -0.7; donkey.add(dNeck);
-const dHead = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.22, 6, 10), furM); dHead.position.set(0.6, 0.9, 0); dHead.rotation.z = Math.PI / 2 - 0.4; donkey.add(dHead);
-[[-0.04], [0.06]].forEach(([dz]) => { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.2, 8), darkFur); ear.position.set(0.55, 1.08, dz); ear.rotation.z = 0.3; donkey.add(ear); });
-const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.48), mat(0xc0392b)); saddle.position.y = 0.78; donkey.add(saddle);
-const gift = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), mat(0x2e7d32)); gift.position.set(-0.05, 0.93, 0); donkey.add(gift);
-const legs = [];
-[[-0.28, 0.12], [-0.28, -0.12], [0.28, 0.12], [0.28, -0.12]].forEach(([lx, lz], i) => { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.42, 8), darkFur); leg.geometry.translate(0, -0.21, 0); leg.position.set(lx, 0.48, lz); donkey.add(leg); legs.push({ leg, ph: i % 2 ? Math.PI : 0 }); });
-add(donkey); donkey.visible = false;
-
-/* Trineo */
-const sleigh = new THREE.Group();
-const sBody = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, 0.5), mat(0xc0392b, { roughness: 0.5 })); sleigh.add(sBody);
-const runner = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.025, 6, 20, Math.PI * 0.6), glowMat(0xffc93b, 1.2, "steady")); runner.position.y = -0.1; runner.rotation.z = Math.PI; sleigh.add(runner);
-const santa = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), mat(0xd32f2f)); santa.position.set(-0.15, 0.32, 0); sleigh.add(santa);
-const santaHead = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 10), mat(0xf2c9a5)); santaHead.position.set(-0.12, 0.58, 0); sleigh.add(santaHead);
-const beard = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), mat(0xffffff)); beard.position.set(-0.05, 0.5, 0); sleigh.add(beard);
-const santaHat = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 12), mat(0xd32f2f)); santaHat.position.set(-0.14, 0.75, 0); sleigh.add(santaHat);
-for (let i = 0; i < 3; i++) {
-  const rd = new THREE.Group();
-  const rb = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.3, 6, 10), mat(0x8a6a4a)); rb.rotation.z = Math.PI / 2; rd.add(rb);
-  const rh = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), mat(0x8a6a4a)); rh.position.set(0.28, 0.14, 0); rd.add(rh);
-  if (i === 2) { const nose = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), glowMat(0xff2a2a, 4, "steady")); nose.position.set(0.36, 0.13, 0); rd.add(nose); }
-  rd.position.set(0.9 + i * 0.55, 0.1, 0); sleigh.add(rd);
-}
-add(sleigh); sleigh.visible = false;
-const trail = [];
-for (let i = 0; i < 40; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0 })); scene3.add(m); trail.push({ m, life: 0 }); }
-let trailIdx = 0;
-
-/* Fuegos artificiales */
-let fireworks = [], lastBurst = 0;
-const fwColors = [0xff6ad5, 0xffc93b, 0x5dffc6, 0xffffff, 0xff4d4d, 0x7ab8ff];
-function burst() {
-  const n = 180, geo = new THREE.BufferGeometry(), p = new Float32Array(n * 3), v = [];
-  const cx = (Math.random() - 0.5) * 10, cy = 5.0 + Math.random() * 1.6, cz = -2.5 - Math.random() * 1.5;
-  for (let i = 0; i < n; i++) {
-    p[i * 3] = cx; p[i * 3 + 1] = cy; p[i * 3 + 2] = cz;
-    const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1), s = 2 + Math.random() * 0.6;
-    v.push(new THREE.Vector3(Math.sin(ph) * Math.cos(th) * s, Math.cos(ph) * s, Math.sin(ph) * Math.sin(th) * s));
-  }
-  geo.setAttribute("position", new THREE.BufferAttribute(p, 3));
-  const m = new THREE.PointsMaterial({ size: 0.24, map: dot, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: fwColors[Math.floor(Math.random() * fwColors.length)] });
-  const pts = new THREE.Points(geo, m); scene3.add(pts);
-  fireworks.push({ pts, v, life: 1.8 });
-}
-
-/* Texto (contador y canción) */
-function updateTexts(sc) {
-  const days = daysToChristmas(), dim = sc === "asleep";
-  $("count").textContent = days === 0 ? "¡Feliz Navidad!" : String(days);
-  $("count").classList.toggle("xmas", days === 0);
-  $("countLabel").textContent = days === 0 ? "" : (days === 1 ? "día para Navidad" : "días para Navidad");
-  $("song").textContent = (track && !dim && manualScene === "auto") ? "♪ " + track.name : "";
-  $("hud").classList.toggle("dim", dim);
-}
-function daysToChristmas() {
-  const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  let target = new Date(now.getFullYear(), 11, 25);
-  if (today > target) target = new Date(now.getFullYear() + 1, 11, 25);
-  return Math.round((target - today) / 86400000);
-}
-
-/* Bucle */
-const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let level = 0, last = performance.now();
-const tmp = new THREE.Vector3();
-function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
-  const want = manualScene === "auto" ? autoScene : manualScene;
-  if (want !== scene) { scene = want; sceneChangedAt = now; }
-  const lit = scene !== "asleep";
-  level += ((lit ? 1 : 0) - level) * Math.min(1, dt * 1.6);
-
-  stage.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.fh * view.scale}, ${view.fv * view.scale})`;
-
-  const sway = reduced ? 0 : Math.sin(t * 0.18) * 0.9;
-  camera.position.set(sway, 3.9, 16); camera.lookAt(0, 2.5, 0);
-
-  hemi.intensity = 0.12 + 0.4 * level; moon.intensity = 0.35 + 0.4 * level;
-  warm.intensity = 2.6 * level; treeLight.intensity = 3 * level;
-  for (const g of glowMats) {
-    let k = 1;
-    if (g.kind === "twinkle") k = reduced ? 1 : 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.6 + g.phase));
-    if (g.kind === "window") k = 0.92 + 0.08 * Math.sin(t * 7 + Math.sin(t * 3));
-    g.m.emissiveIntensity = g.base * k * level;
-  }
-  auroraMat.uniforms.uTime.value = t; auroraMat.uniforms.uLevel.value = level;
-  starMat.opacity = 0.5 + 0.3 * level;
-
-  const fall = reduced ? 0 : (0.12 + 0.88 * level);
-  for (let i = 0; i < SNOW; i++) {
-    let y = sp[i * 3 + 1] - sv[i] * dt * fall;
-    sp[i * 3] += Math.sin(t * 0.8 + i) * 0.12 * dt * fall;
-    if (y < 0) { y = 12; sp[i * 3] = (Math.random() - 0.5) * 16; }
-    sp[i * 3 + 1] = y;
-  }
-  snowGeo.attributes.position.needsUpdate = true;
-
-  for (const s of smoke) {
-    const p = (t * 0.22 + s.off) % 1;
-    s.m.position.set(chimneyTop.x + Math.sin(p * 6 + s.off * 9) * 0.25, chimneyTop.y + p * 2.4, chimneyTop.z);
-    s.m.scale.setScalar(0.5 + p * 1.6);
-    s.m.material.opacity = Math.sin(p * Math.PI) * 0.22 * level;
-  }
-
-  donkey.visible = scene === "burrito";
-  if (donkey.visible) {
-    const u = ((t * 0.09) % 1), x = -5.5 + u * 11, z = 2.9;
-    donkey.position.set(x, surfaceY(x, z) - 0.02, z);
-    donkey.rotation.y = 0;
-    for (const l of legs) l.leg.rotation.z = Math.sin(t * 8 + l.ph) * 0.45;
-    dBody.position.y = 0.55 + Math.abs(Math.sin(t * 8)) * 0.03;
-  }
-
-  sleigh.visible = scene === "sleigh";
-  if (sleigh.visible) {
-    const u = ((t * 0.08) % 1), x = -10 + u * 20;
-    sleigh.position.set(x, 5.5 + Math.sin(u * Math.PI * 3) * 0.35, -1.8);
-    sleigh.rotation.z = Math.cos(u * Math.PI * 3) * 0.12;
-    const tr = trail[trailIdx = (trailIdx + 1) % trail.length]; tr.m.position.copy(sleigh.position).add(tmp.set(-0.5, -0.15, 0)); tr.life = 1;
-  }
-  for (const tr of trail) { tr.life = Math.max(0, tr.life - dt * 0.9); tr.m.material.opacity = tr.life; tr.m.position.y -= dt * 0.25; }
-
-  if (scene === "fireworks" && now - lastBurst > 800) { lastBurst = now; burst(); }
-  fireworks = fireworks.filter(f => {
-    f.life -= dt;
-    const a = f.pts.geometry.attributes.position;
-    for (let i = 0; i < f.v.length; i++) { f.v[i].y -= 1.4 * dt; f.v[i].multiplyScalar(0.985); a.setXYZ(i, a.getX(i) + f.v[i].x * dt, a.getY(i) + f.v[i].y * dt, a.getZ(i) + f.v[i].z * dt); }
-    a.needsUpdate = true; f.pts.material.opacity = Math.max(0, Math.min(1, f.life));
-    if (f.life <= 0) { scene3.remove(f.pts); f.pts.geometry.dispose(); f.pts.material.dispose(); return false; }
-    return true;
-  });
-
-  updateTexts(scene);
-  zzz.style.opacity = String(1 - level);
-  if (1 - level > 0.05) {
-    tmp.copy(chimneyTop).project(camera);
-    zzz.style.left = ((tmp.x + 1) / 2 * innerWidth) + "px";
-    zzz.style.top = ((1 - tmp.y) / 2 * innerHeight) + "px";
-  }
-
-  composer.render();
-  const fade = 1 - (now - sceneChangedAt) / 600;
-  $("fade").style.opacity = fade > 0 ? String(fade) : "0";
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
-
 /* ====== Arranque ====== */
+applyView(); renderCount(); show("default");
+setInterval(renderCount, 60000);
 (async () => {
   await handleRedirect();
-  if (ls.get("tok", null)) { setStatus("Spotify conectado. Buscando qué suena…"); await loadPlaylist(); poll(); }
+  if (ls.get("tok", null)) { setStatus("Spotify conectado. Buscando qué suena…"); poll(); }
   setInterval(() => { if (ls.get("tok", null)) poll(); }, 4000);
 })();
 }
