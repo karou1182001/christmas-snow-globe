@@ -21,7 +21,10 @@ video::-webkit-media-controls,video::-webkit-media-controls-panel,video::-webkit
 #count.on{display:block}
 #count b{display:block;font:700 clamp(44px,9vh,100px)/1 "Quicksand",sans-serif;text-shadow:0 0 18px rgba(255,255,255,.55)}
 #count span{font:600 clamp(16px,2.6vh,26px) "Quicksand",sans-serif;color:#F4C0D1}
-#ui{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);width:min(680px,94vw);max-height:80vh;overflow:auto;padding:12px;border-radius:16px;background:#141414;border:1px solid #2a2a2a;transition:opacity .3s;z-index:5}
+#ui{position:fixed;top:10px;bottom:10px;right:10px;width:min(230px,34vw);overflow:auto;padding:10px;border-radius:16px;background:rgba(20,20,20,.92);border:1px solid #2a2a2a;transition:opacity .3s;z-index:5}
+#ui.left{right:auto;left:10px}
+#ui button{padding:0 10px;font-size:14px}
+#ui input{flex-basis:100%}
 #ui.hide{opacity:0;pointer-events:none}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
 .label{font-size:13px;color:#9a9a9a;width:100%}
@@ -70,6 +73,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
     <div class="row"><button id="save">Guardar</button></div>
   </details>
   <div class="row">
+    <button id="side">Cambiar de lado ⇆</button>
     <button id="full">Pantalla completa</button>
     <button id="hideUi">Ocultar controles</button>
   </div>
@@ -287,6 +291,8 @@ bind("left", () => { view.x -= 20; applyView(); });
 bind("right", () => { view.x += 20; applyView(); });
 bind("countToggle", () => { ls.set("showCount", !ls.get("showCount", false)); renderCount(); });
 bind("full", () => { try { const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); p && p.catch(() => {}); } catch (e) {} });
+if (ls.get("uiLeft", false)) ui.classList.add("left");
+bind("side", () => ls.set("uiLeft", ui.classList.toggle("left")));
 bind("hideUi", () => { ui.classList.add("hide"); hint.classList.add("hide"); });
 ui.addEventListener("click", e => e.stopPropagation());
 document.body.addEventListener("click", () => {
