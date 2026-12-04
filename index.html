@@ -18,6 +18,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;overflow:hidden;font-f
 #stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1s ease}
 #globe.fit video{object-fit:contain}
 #stage video.on{opacity:1}
+video::-webkit-media-controls,video::-webkit-media-controls-panel,video::-webkit-media-controls-start-playback-button,video::-webkit-media-controls-overlay-play-button{display:none!important;-webkit-appearance:none;opacity:0!important}
 #snow{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.2s ease;pointer-events:none}
 #snow.on{opacity:1}
 #title{position:absolute;left:0;right:0;top:11%;text-align:center;font:700 clamp(16px,3.2vh,32px) "Quicksand",sans-serif;color:#fff;text-shadow:0 0 14px rgba(255,255,255,.7),0 0 34px rgba(244,192,209,.5);opacity:0;transition:opacity 1.2s ease;pointer-events:none;padding:0 6vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 18%}
@@ -43,8 +44,8 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 </head>
 <body>
 <div id="stage"><div id="globe">
-  <video id="vA" muted playsinline loop preload="auto"></video>
-  <video id="vB" muted playsinline loop preload="auto"></video>
+  <video id="vA" muted playsinline webkit-playsinline autoplay loop preload="auto" disablepictureinpicture disableremoteplayback></video>
+  <video id="vB" muted playsinline webkit-playsinline autoplay loop preload="auto" disablepictureinpicture disableremoteplayback></video>
   <canvas id="snow"></canvas>
   <div id="count"><b id="countNum"></b><span id="countLabel"></span></div>
   <div id="title"></div>
@@ -126,6 +127,13 @@ let manual = "auto", autoVideo = "default", track = null, lastTrackId = null;
 
 /* ====== Reproductor con transiciones suaves ====== */
 const vids = [$("vA"), $("vB")];
+for (const v of vids) {
+  v.muted = true; v.defaultMuted = true; v.playsInline = true; v.controls = false;
+  v.addEventListener("canplay", () => { if (v.classList.contains("on") && v.paused) v.play().catch(() => {}); });
+}
+const kick = () => { const v = vids[active]; if (v.classList.contains("on") && v.paused) v.play().catch(() => {}); };
+setInterval(kick, 1000);
+["touchstart", "pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, kick, { passive: true }));
 let active = 0, currentKey = null, looping = false;
 function swapTo(file) {
   const cur = vids[active], next = vids[1 - active];
